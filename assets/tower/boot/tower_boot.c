@@ -31,10 +31,8 @@ uint16_t tower_probe_hardware(void)
         flags |= TOWER_FLAG_CD;
     }
 
-    /* Probe Mega EverDrive: unlock test */
-    EVD_REG_CFG = 0x1234; /* EDIO unlock attempt */
-    uint16_t evd_st = EVD_REG_STATUS;
-    if ((evd_st & 0xFF00) != 0xFF00 && (evd_st & EVD_STAT_FIFO_TXE) != 0)
+    /* Probe Mega EverDrive: safe zero-write EDIO_SYSSTAT (0xA130D4) strobe check */
+    if (evd_probe())
     {
         flags |= TOWER_FLAG_EVERDRIVE;
     }
@@ -134,9 +132,8 @@ bool tower_init_segacd(bool ping_pong_1m)
 
 bool tower_init_everdrive(void)
 {
-    /* Unlock Mega EverDrive EDIO registers */
-    EVD_REG_CFG = 0x1234;
-    return true;
+    /* Probe real PRO/CORE EDIO registers and drain stale FIFO bytes */
+    return evd_init();
 }
 
 void tower_swap_word_ram(void)
@@ -174,21 +171,8 @@ void tower_log(const char *msg)
         return;
     }
 
-    /* Stream null-terminated string out through EverDrive USB FIFO */
-    while (*msg)
-    {
-        uint32_t timeout = 2000;
-        while (!(EVD_REG_STATUS & EVD_STAT_FIFO_TXE) && --timeout)
-        {
-            __asm__ volatile ("nop");
-        }
-        if (timeout == 0)
-        {
-            s_detected_hardware &= (uint16_t)~TOWER_FLAG_EVERDRIVE;
-            return;
-        }
-        EVD_REG_USB_DATA = (uint16_t)*msg++;
-    }
+    /* Stream string packet out via framed CMD_USB_WR (non-blocking if host is absent) */
+    evd_puts(msg);
 }
 
 uint16_t tower_init(void)

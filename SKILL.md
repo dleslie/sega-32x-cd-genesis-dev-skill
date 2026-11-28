@@ -481,12 +481,13 @@ If a ROM compiles but boots to a black screen (or freezes), check causes in this
 - `references/pico8-porting.md` — PICO-8 compatibility layer, palette mapping, resolution doubling.
 - `references/fixed-point-math.md` — Hardware cycle cost model (68k, Z80, SH-2), Q16.16 arithmetic, SH-2 4-cycle MAC optimization (`dmuls.l` + `xtrct`), zero-RAM polynomial trigonometry, and minimal libfixmath usage.
 - `references/examples.md` — Reference catalogue of real-world open source Genesis, 32X, and Sega CD ports, and SGDK 1.x → 2.x API migration table.
-- `references/mega-everdrive.md` — Mega EverDrive PRO and CORE hardware and SDK reference: EDIO registers (`0xA130D0`), command framing, WRAM DMA halt trampoline, FAT MicroSD filesystem streaming, and host USB debugging with `edlink`.
+- `references/mega-everdrive.md` — Mega EverDrive PRO and CORE hardware and SDK reference: EDIO registers (`0xA130D0`), active-low FIFO flags, command framing, 32X `RV=1` WRAM trampoline, FAT MicroSD filesystem streaming, host USB debugging (`edlink`), and the `assets/medpro_bridge/` SBC LAN bridge.
 - `references/mega-everdrive-edapp-and-fpga.md` — Mega EverDrive EDAPP external applications/file associations, `config.txt` specification, and custom FPGA mapper architecture (Quartus, SystemVerilog, MD+ streaming audio).
 - `references/tower-of-power.md` — Complete Sega "Tower of Power" reference: 4-way hardware stack (Genesis + 32X + Sega CD + Mega EverDrive), 4-CPU concurrency model, boot handshake, Word RAM to 32X SDRAM graphics bridge, 4-way audio coordination, Docker workflows, and Git-LFS binary toolchain management.
 - `references/vdp-graphics-and-effects.md` — Comprehensive Sega Genesis VDP graphics and visual effects guide: hardware priority ladder, line/column scrolling, Shadow & Highlight mode (153 colors), dither transparency, H-INT waterline raster effects, affine shearing, multi-jointed boss kinematics, and DMA bandwidth budgets.
 - `references/wasm-deployment-and-debugging.md` — Comprehensive guide to standalone single-file WebAssembly deployment, Emscripten compilation, localStorage persistence, the 44-word hardware debugger & telemetry inspector, and clean-room in-browser asset baking.
 - `assets/audio/` — Standalone Z80 VGM v1.50 coprocessor driver (`z80_vgm.z80`), algorithmic WAV-to-FM approximator (`fm_approx.py`), VGM assembly packer (`vgm_pack.py`), host C11 VGM player (`vgm.h`/`vgm.c`), and Furnace composition guide.
+- `assets/medpro_bridge/` — Zero-dependency C11 Mega EverDrive PRO/CORE USB network bridge (`medpro_bridge`) exposing HTTP/REST/SSE live profiler dashboard, ROM flasher/patcher, bidirectional OSC 1.0 over UDP, mDNS/UDP LAN discovery, shared wire codec (`edio_wire.{h,c}`), and Genesis/32X target drivers (`target/`).
 - `assets/profile/` — Cycle-accurate 4-CPU hardware profiler (`profile.h`/`profile.c`), stack canary watermarking, SDRAM headroom telemetry, and SSF bank swap tracking.
 - `assets/tools/verify_clean_room.py` — Automated clean-room verification and trademark gate for public releases.
 - `assets/tower/md_coproc.{h,c}` — Symmetrical Motorola 68000 coprocessor simulation offload and 4-cycle TH joypad polling templates.
@@ -518,8 +519,9 @@ This skill combines, refines, and extends knowledge, templates, and tools create
   - Copyright (c) Andrew Andrianov ("andwn"). Upstream: https://github.com/andwn/marsdev (MIT License).
 - **Two-Stage Decoupled Asset Pipeline Architecture & SSF Bank Packer (`assets/bank_packer.py`)**:
   - Copyright (c) 2026 Dan Leslie `<dan@ironoxide.ca>`. (MIT License).
-- **Mega EverDrive PRO/CORE SDK & Hardware Architecture (`references/mega-everdrive.md`, `references/mega-everdrive-edapp-and-fpga.md`)**:
-  - Copyright (c) 2020-2026 Krikzz `<support@krikzz.com>` / Igor Golubovskiy. Upstream: https://github.com/krikzz/mega-ed-pub.
+- **Mega EverDrive PRO/CORE SDK, `edlink`, & Network Bridge (`references/mega-everdrive.md`, `references/mega-everdrive-edapp-and-fpga.md`, `assets/medpro_bridge/*`)**:
+  - Copyright (c) 2020-2026 Krikzz `<support@krikzz.com>` / Igor Golubovskiy. Upstreams: https://github.com/krikzz/mega-ed-pub, https://github.com/krikzz/edlink (MIT License).
+  - SBC Network Bridge, Wire Codec, & Target EDIO Drivers (`assets/medpro_bridge/*`, updated `assets/tower/everdrive/*`): Copyright (c) 2026 Dan Leslie `<dan@ironoxide.ca>` (MIT License).
 - **Community Research Notes & Specifications**:
   - High-level architectural notes (e.g. Sonic 1 Pattern Load Cues, Sega VR dual-CPU timing, DOOM 32X dual-SH2 rendering concepts) are included for educational reference only.
   - Sources from Nuked-OPN2, Furnace Tracker, Sonic 1 Disassembly, Sega VR Disassembly, and Jaguar DOOM are NOT included and have been explicitly excluded and removed from this repository and skill.

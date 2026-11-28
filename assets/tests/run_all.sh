@@ -10,6 +10,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "== Tier 1: host-core oracle =="
 bash "$ROOT/tests/run_host_tests.sh"
 
+if [[ -f "$ROOT/medpro_bridge/Makefile" ]]; then
+  echo "== Tier 1.5: Mega EverDrive PRO network bridge (unit + mock smoke) =="
+  make -C "$ROOT/medpro_bridge" test
+fi
+
 echo "== Tier 2: headless emulator (ares Mega Drive / Genesis) =="
 bash "$ROOT/tests/run_headless_emulator_test.sh"
 

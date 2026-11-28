@@ -61,9 +61,9 @@ This skill provides turnkey toolchains, graphics engines, sound drivers, fixed-p
 
 ### 5. Extended Storage & Mega EverDrive Integration
 - **Sega SSF Banked Cartridge Mapper (Up to 32 MiB)**: Exceed the 4 MiB Genesis ROM boundary up to 32 MiB using 512 KiB switchable apertures, managed via `assets/bank_packer.py` with automatic SH-2 cache purging (`references/architecture.md`).
-- **Mega EverDrive PRO / X7 / CORE Support**:
-  - Hardware EDIO register access (`0xA130D0`) for direct MicroSD FAT filesystem streaming (`assets/tower/everdrive/`).
-  - USB host logging and run-time debugging with `edlink` (`references/mega-everdrive.md`).
+- **Mega EverDrive PRO / CORE Support & SBC Network Bridge (`assets/medpro_bridge/`)**:
+  - Hardware EDIO register access (`0xA130D1..DE`) for zero-write strobe probing, active-low FIFO transfers, MicroSD sector reads (`assets/tower/everdrive/`), and Sega 32X `RV=1` WRAM trampolines (`assets/medpro_bridge/target/`).
+  - Native POSIX C11 SBC bridge (`assets/medpro_bridge/`) exposing USB `edlink` flashing, fast code-only patching, live 4-CPU profiling, memory peeking, plain-text logging, bidirectional OSC 1.0, mDNS/UDP LAN discovery, and an HTTP/SSE web dashboard without Mono dependencies.
   - Custom FPGA mappers (Quartus/SystemVerilog) and EDAPP external applications (`references/mega-everdrive-edapp-and-fpga.md`).
 
 ### 6. Standalone Single-File WebAssembly (.html) Distribution
@@ -148,6 +148,15 @@ make -f assets/Makefile.tower
 ```bash
 make -f assets/wasm/Makefile.wasm wasm ROM=rom/game.32x
 # Produces dist/game.html (open directly in any browser: file:///path/to/dist/game.html)
+```
+
+### E. Mega EverDrive PRO Live Profiler & Network Bridge (`assets/medpro_bridge/`)
+```bash
+make -C assets/medpro_bridge test
+# Simulated local dashboard (:8080), OSC (:9000), mDNS/UDP discovery (:32032)
+assets/medpro_bridge/build/medpro_bridge --mock
+# Attach to real Mega EverDrive PRO over USB CDC on Linux / Raspberry Pi SBC
+assets/medpro_bridge/build/medpro_bridge --osc-prefix /mygame
 ```
 
 ---

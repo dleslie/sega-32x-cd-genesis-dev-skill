@@ -97,15 +97,7 @@ extern "C" {
 /* Mega EverDrive EDIO Registers                                              */
 /* ========================================================================== */
 
-#define EVD_REG_CFG           (*(volatile uint16_t *)0xA130D0) /**< Config / Unlock Key Register     */
-#define EVD_REG_STATUS        (*(volatile uint16_t *)0xA130D0) /**< Status flags                     */
-#define EVD_REG_CMD           (*(volatile uint16_t *)0xA130D2) /**< Command dispatch                 */
-#define EVD_REG_DATA          (*(volatile uint16_t *)0xA130D4) /**< Data FIFO (read/write)           */
-#define EVD_REG_USB_DATA      (*(volatile uint16_t *)0xA130D6) /**< USB FIFO interface               */
-
-#define EVD_STAT_SPI_BUSY     (1 << 0)
-#define EVD_STAT_FIFO_RXF     (1 << 1)
-#define EVD_STAT_FIFO_TXE     (1 << 2)
+#include "everdrive.h"
 
 /* ========================================================================== */
 /* Tower Bootstrapping & Control API                                          */

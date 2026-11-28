@@ -1,0 +1,3 @@
+# Expose Mega EverDrive PRO/CORE USB CDC serial ports without root privileges
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0666", GROUP="dialout", SYMLINK+="everdrive_pro"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", MODE="0666", GROUP="dialout"

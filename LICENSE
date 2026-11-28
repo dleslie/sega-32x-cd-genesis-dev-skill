@@ -122,3 +122,10 @@ licenses and copyright notices:
    - Author: Dan Leslie <dan@ironoxide.ca>.
    - Implementation: Clean-room original algorithms, driver code, and profiling instrumentation.
    - License: MIT License.
+
+16. Mega EverDrive PRO Network Bridge, Wire Codec, & EDIO Target Drivers
+   (assets/medpro_bridge/*, assets/tower/everdrive/*)
+   - Author: Dan Leslie <dan@ironoxide.ca>.
+   - USB & EDIO Protocol Interoperability Reference: Krikzz / Igor Golubovskiy
+     (https://github.com/krikzz/mega-ed-pub, https://github.com/krikzz/edlink, MIT License).
+   - License: MIT License.

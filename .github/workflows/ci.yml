@@ -68,7 +68,7 @@ jobs:
           python3 assets/tests/rom_sanity.py out/tower_game.bin
           python3 assets/tests/rom_sanity.py out_cd/main.bin
 
-      - name: Run Test Suites (Tier 1 Host Oracle + Tier 2 Headless Emulators)
+      - name: Run Test Suites (Tier 1 Host + Tier 1.5 Bridge + Tier 2 Headless Emulators)
         env:
           OPT_DIR: ${{ github.workspace }}/opt
           GDK: ${{ github.workspace }}/opt/m68k-elf

@@ -1,0 +1,14 @@
+[Unit]
+Description=Sega Mega EverDrive PRO USB Network Bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/medpro_bridge --http-port 8080 --osc-port 9000 --discover-port 32032
+Restart=always
+RestartSec=2
+SupplementaryGroups=dialout plugdev
+
+[Install]
+WantedBy=multi-user.target

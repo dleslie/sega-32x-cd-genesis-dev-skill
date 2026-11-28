@@ -61,10 +61,10 @@ typedef struct {
 ### B. Bitfield Definitions & Status Flags
 
 ```c
-/* FIFOSTAT (0xA130D2) flags */
-#define FIFO_CPU_RXF    0x8000  /* Set when FIFO contains data CPU can read */
-#define FIFO_ARM_RXF    0x4000  /* Set when cartridge MCU can read FIFO */
-#define FIFO_RXF_MSK    0x07FF  /* Available byte count in FIFO (up to 2048) */
+/* FIFOSTAT (0xA130D2) flags — active-low empty indicators */
+#define FIFO_CPU_RXF    0x8000  /* 1 = Host->68K FIFO empty; 0 = bytes ready for CPU read */
+#define FIFO_ARM_RXF    0x4000  /* 1 = 68K->MCU FIFO empty & safe for CMD_USB_WR; 0 = busy */
+#define FIFO_RXF_MSK    0x07FF  /* Unread Host->68K byte count in FIFO (0..2048) */
 
 /* SYSSTAT (0xA130D4) status bits */
 #define STATUS_CFG_OK   0x01    /* MCU completed configuration; system ready */
@@ -406,4 +406,41 @@ void dev_io_heartbeat(uint16_t vblank_count) {
         EDIO->MBX = vblank_count;
     }
 }
+```
+
+---
+
+## 9. Sega 32X Real-Hardware EDIO Constraints
+
+Running EDIO USB/mailbox instrumentation behind a Sega 32X (`ADEN = 1`) introduces critical bus-arbitration rules verified against the Mega EverDrive HDL (`base_io.sv`, `var.sv`) and 32X hardware:
+
+1. **Zero-Write Strobe Presence Probe**: Never unlock or detect PRO/CORE cartridges by writing magic values to `0xA130D0`. Instead, perform two consecutive 16-bit reads of `EDIO->SYSSTAT` (`0xA130D4`), verify both match `0x55A*`, and check that bit 3 (`STATUS_STROBE`) toggled between the two reads. Emulators (`ares`, PicoDrive) and stock/non-PRO flashcarts fail this safely with zero bus writes.
+2. **Mandatory `RV=1` WRAM Trampoline (`0xA15107` bit 0)**: While 32X `ADEN=1`, 68000 write strobes (`/UWR`, `/LWR`) to `0xA130D0..DF` are suppressed unless `MARS_DREQ_CTL_LO` (`0xA15107`) bit 0 (`RV`) is set to `1`. Setting `RV=1` temporarily remaps Genesis ROM from `0x880000` back to `0x000000` and stalls SH-2 ROM reads. Copy EDIO access routines into 68000 WRAM (`0xFF0000+`), park both SH-2 CPUs cleanly in SDRAM (`SR.I = 15`), set `RV=1` for the burst, and clear `RV=0` before returning (see `assets/medpro_bridge/target/edio_32x_wram.s`).
+3. **Runtime PSRAM USB DMA Preemption Hazard**: In Mega EverDrive's `mem_ctrl` FPGA module, USB `CMD_MEM_RD`/`CMD_MEM_WR` transfers against cartridge PSRAM (`0x00000000..0x00FFFFFF`) preempt CPU ROM read cycles. Never issue host USB memory reads/writes below `0x01000000` while a game is running from ROM; restrict runtime telemetry/control to `EDIO->MBX` (`0x01800300`), `EDIO->FIFO` (`0x01810000`), unused 512 KiB SRAM (`0x01000000`), or target-assisted peeks.
+4. **Reset Modes & 32X Cold Reset (`HOST_RST_HARD`)**: Soft reset (`CMD_HOST_RST = 1`, pin B27) leaves the 32X SH-2s latched in `ADEN=1` mode. Exiting back to the EverDrive OS menu from a running 32X ROM requires `HOST_RST_HARD` (`0x02`, pulling cartridge bus pin B2 `/MRES`).
+5. **Exact 512-Byte USB CDC Bulk Write Quirk**: Per `krikzz/edlink` `Link.cs`, sending an exact 512-byte buffer in one USB write can stall the virtual COM endpoint. Host link drivers must split exact 512-byte writes into `256 + 256` bytes.
+
+---
+
+## 10. SBC Network Bridge, OSC, mDNS & Live Web Profiler (`assets/medpro_bridge/`)
+
+`assets/medpro_bridge/` provides a zero-dependency C11 daemon (`medpro_bridge`) that exposes any USB-attached Mega EverDrive PRO/CORE over a LAN from a Linux/macOS workstation or SBC (Raspberry Pi, Orange Pi):
+
+- **Interfaces**:
+  - **HTTP/1.1 REST + SSE + Web Dashboard (`:8080`)**: `GET /` dashboard, `GET /api/status`, `GET /api/telem`, `GET /api/events` (SSE `status`, `telem`, `mem`, `log`, `flash` events), `POST /api/cmd`, `POST /api/reset`, `POST /api/flash` (up to 16 MiB ROM + `HOST_RST_HARD` boot), and `POST /api/patch-code` (fast Page-0 patch `<= 512 KiB` via `CMD_F_FPTR(0)`).
+  - **Bidirectional OSC 1.0 over UDP (`:9000`)**: Configurable prefix (`--osc-prefix /sega`), `<prefix>/subscribe`, `<prefix>/profile/{fps,cpu,phases,memory,hw,user}`, `<prefix>/hw/{mbx,vdc}`, `<prefix>/mem/peek`, `<prefix>/log`, and `<prefix>/cmd/{ping,stream,flag,scene,vpad,peek,poke,user,reset/soft,reset/hard}`.
+  - **Zero-Conf Discovery**: RFC 6762/6763 mDNS/DNS-SD (`_sega-medpro._tcp.local.` + `_osc._udp.local.`) and UDP broadcast beacon `"SEGA_MEDPRO_DISCOVER"` on `:32032`.
+- **Shared Target Codec & Drivers**: Pair host tooling with `assets/medpro_bridge/edio_wire.{h,c}` and `assets/medpro_bridge/target/` (`edio_genesis_example.c` for SGDK/68K or `edio_32x_wram.s` for 32X).
+
+```bash
+# Build native bridge & run unit + --mock smoke tests
+make -C assets/medpro_bridge test
+
+# Launch local simulator (no hardware required)
+assets/medpro_bridge/build/medpro_bridge --mock --http-port 8080 --osc-port 9000
+
+# Cross-compile for ARM64 Raspberry Pi / SBC and deploy with systemd/udev
+make -C assets/medpro_bridge CC=aarch64-linux-gnu-gcc
+sudo cp assets/medpro_bridge/deploy/99-everdrive-pro.rules /etc/udev/rules.d/
+sudo cp assets/medpro_bridge/deploy/medpro-bridge.service /etc/systemd/system/
 ```
