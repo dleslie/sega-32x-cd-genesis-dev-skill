@@ -189,3 +189,13 @@ When an emulator gives only pixels without a debugger:
   ```
   Draw `g_probe` as a tile marker. If it fails to advance on-screen, RAM writes are failing (signaling an LTO or memory initialization bug).
 - **Unconditional Draw:** When an actor "does not appear", force it to render unconditionally at fixed screen coordinates $(100, 100)$. If it draws, the render path is healthy and the bug is in AI/spawning; if not, the bug is in the renderer or palette.
+
+---
+
+### ⚠️ Emulator Blind Spots vs Physical Sega 32X Hardware
+
+Automated `ares` runs (even in pure SH-2 interpreter mode) and PicoDrive prove rendering logic, palettes, and deterministic frame output, **not real-hardware cycle budgets or electrical/bus traps**. Always validate the following on physical hardware (`references/mega-everdrive.md` + `references/real-hardware-vs-emulators.md`):
+
+- **Bus & VDP Stall Traps**: Tight uncached `COMM`/`FBCTL` polling, bulk VDP DRAM reads (`0x24000000`), concurrent dual-CPU uncached ROM RLE, and oversized (`>256 B`) PWM ISRs evicting the Slave 4 KiB L1 I-cache run cleanly in emulators yet cripple physical frame rate.
+- **IRQ & Lockout Traps**: Idle Gate Array `IRL = 1` (Vector 64 when `SR.I < 2`), cached `CCR` purges (`0x02xxxxxx` instead of `0x22xxxxxx`), and any ROM/VBR fetch while 68000 `RV = 1` (`0xA15107`) is active pass emulators and hang on silicon.
+- **Hardware Calibration & Analog Truths**: `WTCSR = 0xA527` (`CKS = 7`) runs at `phi/8192` (`356 us/tick`), active-display `CRAM` writes cause visible sparkle snow, `0x18E != 0` on `>4 MiB` SSF ROMs triggers a >2 s BIOS checksum stall, Z80 `BUSREQ`/`RESET` and 6-button `TH` settle `nop`s prevent boot/input glitches, 22 kHz ultrasonic PWM (`CYCLE = 1044`) avoids 11 kHz CRT whine, and live profiling must use `div = 1` or odd divisors (`div = 5`) to prevent `FB0`/`FB1` parity aliasing.

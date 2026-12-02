@@ -179,6 +179,8 @@ To ensure a game not only compiles but is fully playable without black screens:
    # Or run automated frame-check tests directly:
    python3 assets/run_tests.py
    ```
+4. **Physical Hardware Telemetry Verification** (catches external bus stalls, VDP read waits, 4 KiB L1 eviction, idle `IRL=1`, and `RV=1` hazards missed by PicoDrive & `ares`):
+   See `references/real-hardware-vs-emulators.md` and `references/mega-everdrive.md` (`medpro_bridge`).
 
 ---
 

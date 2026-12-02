@@ -237,6 +237,36 @@ This document catalogs anti-patterns, common architectural pitfalls, false assum
                     (dcx + dcy <= VIS_WALL_S && piece_has_tall_roof);
   ```
 
+### ❌ Don't Spin Tightly on Uncached `COMM` or `FBCTL` Registers
+- **Symptom:** Frame times balloon by 2–10× or handshake waits exceed 1 second on physical 32X hardware even though `ares` and PicoDrive show negligible overhead.
+- **Cause:** Tight uncached polling of `MARS_SYS_COMM*` (`0x20004020..`) or `MARS_VDP_FBCTL` hammers the shared 23 MHz external bus, starving the peer SH-2, VDP FIFO, and PWM audio.
+- **Rule:** Insert an L1-cached register-only backoff loop (`sh2_bus_relax(16..64)` using `dt`/`bf`) between uncached register reads (see `references/real-hardware-vs-emulators.md`).
+
+### ❌ Don't Bulk-Read VDP DRAM (`0x24000000`) Per Frame
+- **Symptom:** A mirror, post-process, or read-modify-write VDP copy costs ~10–20 ms/frame on real hardware while looking almost free in emulators.
+- **Cause:** Writes buffer through the 32X VDP's 4-word write FIFO, whereas VDP DRAM reads bypass the FIFO and stall against VDP scanout and DRAM refresh (~4–8× slower than writes).
+- **Rule:** Track dirty `16x16` screen cells in SDRAM (`SCROLL` ring / dirty lists) and copy only changed 4-byte-aligned horizontal spans via longword `mov.l` bursts (`sh2_copy_rect4`).
+
+### ❌ Don't Inline Heavy Audio Mixing Inside the 22 kHz PWM ISR
+- **Symptom:** Enabling sound/music causes the Slave SH-2's non-audio workload to slow down by ~5–9× on physical hardware while emulators miss the penalty.
+- **Cause:** Inlining multi-voice ADPCM/SFX mixing pushes the 22 kHz ISR past ~2 KiB with heavy callee-saved spills, evicting half of the Slave SH-2's 4 KiB L1 I-cache on every interrupt.
+- **Rule:** Make PWM ISR entry a tiny leaf fast-path (`< 256 B`) that handles idle DC midpoint feeding inline and tail-calls an `__attribute__((noinline))` slow mixer only when voices or music are active.
+
+### ❌ Don't Split One Viewport's Uncached 16-Bit ROM RLE Across Both SH-2s
+- **Symptom:** Dual-SH2 Y-band RLE rendering measures faster in PicoDrive and neutral in `ares`, yet runs *slower* than serial Master on physical 32X silicon.
+- **Cause:** Both CPUs contend simultaneously on uncached Cartridge ROM wait states, the 4-word VDP write FIFO, and byte-aligned VDP stalls.
+- **Rule:** Parallelize SDRAM-resident `mov.l` strips (walls, terrain, transformed slabs) or completely disjoint split-screen viewports with independent cache lines, and keep shared uncached RLE serial or bank-coalesced.
+
+### ❌ Don't Leave `SR.I = 0` or Touch Cartridge ROM During `CCR` Purge / `RV = 1`
+- **Symptom:** Code runs cleanly in `ares` / PicoDrive but immediately freezes on physical hardware (often stuck in Vector 64 or random bus lockups during SSF bank swaps / EDIO transfers).
+- **Cause:** Real 32X Gate Array idle `~IRL0` asserts `IRL = 1` (`Vector 64`) whenever `SR.I < 2`, purging `0xFFFFFE92` from cached space executes stale instructions across `CE = 0`, and 68000 `RV = 1` (`0xA15107`) blocks every SH-2 ROM fetch including `VBR` exception vectors.
+- **Rule:** Set `SR.I` strictly just below your lowest active IRQ (`0x50` Slave PWM, `0x90` Master H/V-INT), install per-vector `SEC_ERR_VEC` fault capture, purge `CCR` strictly from uncached `0x22xxxxxx` with `SR.I = 15`, and keep both SH-2s executing inside SDRAM `.data` (`0x06xxxxxx`) with IRQs masked whenever `RV = 1` is active.
+
+### ❌ Don't Thrash SSF Banks Mid-Frame or Use `Overwrite16` on Sparse Tiles
+- **Symptom:** Dense levels drop frames from repeated `Mars_SetBankPage()` stalls and sparse sprites still saturate VDP bandwidth despite using VDP Overwrite Image (`0x24020000`).
+- **Cause:** Each `Mars_SetBankPage()` parks Slave in SDRAM, toggles `RV = 1`, and purges SH-2 L1 caches; meanwhile `0x00` bytes written to Overwrite Image still consume 4-word VDP FIFO slots even when transparent.
+- **Rule:** Pin active biome data in Slot 6, manage Slots 5 + 7 as a 2-way LRU with dependency-preserving bank-coalesced draw scheduling, and gate `Overwrite16` strictly to dense sprites (`>= 62.5%` opaque pixels, e.g. `opaque >= h_trim * 10` per 16 px width).
+
 ---
 
 ## 4. Sega CD / Mega-CD Architecture Antipatterns
@@ -309,9 +339,12 @@ This document catalogs anti-patterns, common architectural pitfalls, false assum
 - **Cause:** In PicoDrive (`pico/32x/memory.c`), `sh2.poll_cycles` is NOT an accumulating cycle counter. It is set to `sh2_cycles_done_t(sh2)` (the core's cycle timestamp) when the SH-2 enters polling mode (`CPOLL|VPOLL|RPOLL`), and is reset to `0` whenever polling exits. Subtracting `msh2.poll_cycles - s_last_poll` across frames computes meaningless differences between absolute timestamps and 0.
 - **Rule:** Do not attempt to calculate SH-2 idle percentages from `sh2.poll_cycles` in frontend harnesses. Instead, have the SH-2 firmware measure its own active cycle execution or stack waterline via an in-ROM profiler (`profile.c`), and publish real telemetry via `COMM12` (`(msh2_load << 8) | ssh2_load`) or the Z80 mailbox (`0x0105`).
 
----
+### ❌ Don't Trust Emulator Frame Timings, WDT Ratios, or Even-Frame Sampling for Real 32X Profiling
+- **Symptom:** A scene holds 30–60 FPS in PicoDrive and `ares-harness` (even in pure SH-2 interpreter mode), or live profiling reports half the true frame cost / clean `178 us` ticks that don't sum to 60 Hz VBlank on real hardware.
+- **Cause:** Emulators ignore external SH-2 bus contention, VDP DRAM read wait-states, and L1 cache eviction penalties; `WTCSR = 0xA527` (`CKS = 7`) on real SH7604 silicon ticks at **`phi/8192`** (`356 us/tick` @ 23.01 MHz), not `phi/4096`; and sampling every even VBlank (`div = 2, 4, 6`) in alternating-viewport renderers aliases onto only `FB0` or `FB1`.
+- **Rule:** Keep `ares` as the deterministic correctness gate, verify performance exclusively with hardware telemetry (`medpro_bridge`) using `SH2_WDT_SHIFT = 13` (`356 us/tick`) calibrated against VBlank, and sample with `div = 1` or odd divisors (`div = 5`). See `references/real-hardware-vs-emulators.md`.
 
-## 7. Fixed-Point & Floating-Point Math Antipatterns
+---
 
 ### ❌ Don't Call Software Floating-Point (`float`, `double`, `math.h`) in Frame Loops
 - **Symptom:** Unexplained, catastrophic framerate collapse from 60 fps to 10–15 fps upon adding physics, 3D math, or particle routines.

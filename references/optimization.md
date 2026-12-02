@@ -266,4 +266,18 @@ static inline uint16_t sh2_frt_read(void) {
     return (hi << 8) | lo;
 }
 ```
-Subtracting `sh2_frt_read()` snapshots around render/tick phases (`(uint16_t)(end - start) * 8`) gives cycle counts on real hardware (note: where an emulator does not model FRT or WDT identically, prefer `SH2_WDT_WTCNT` at `phi/4096` and always verify under `ares` pure SH-2 interpreter).
+Subtracting `sh2_frt_read()` snapshots around render/tick phases (`(uint16_t)(end - start) * 8`) gives cycle counts on real hardware. When profiling with the SH7604 Watchdog Timer (`WTCSR = 0xA527`, interval mode `CKS = 7`), physical 32X silicon clocks `WTCNT` at **`phi/8192`** (`SH2_WDT_SHIFT = 13`, `356 us/tick` @ 23.01 MHz, wrapping every `91.14 ms`) — always calibrate against real 60 Hz VBlank rather than assuming an emulator's `phi/4096` rate.
+
+---
+
+## 10. Real-32X Silicon Performance Playbook
+
+Emulators (`ares` pure interpreter and PicoDrive) dramatically underreport external bus contention, VDP DRAM read stalls, and 4 KiB L1 cache thrashing. See `references/real-hardware-vs-emulators.md` for the full 14-point silicon divergence matrix and assembly templates; apply these rules whenever tuning frame times on physical hardware:
+
+1. **Back Off Inside Uncached Spin Loops (`sh2_bus_relax`)**: Never spin tightly on uncached `MARS_SYS_COMM*` or `MARS_VDP_FBCTL` registers. Insert an L1-cached register-only `dt`/`bf` backoff loop (`sh2_bus_relax(16..64)`) between bus reads so the peer SH-2 and PWM audio retain external bus bandwidth.
+2. **Never Bulk-Read VDP DRAM (`0x24000000`)**: VDP framebuffer writes go through a 4-word write FIFO, whereas reads bypass it and contend with VDP scanout/DRAM refresh (`~4–8x` slower than writes). Replace full-frame VDP reads with SDRAM dirty cell tracking + `SCROLL` 512-byte-stride line-table rings, transferring only changed 4-byte-aligned horizontal runs via assembly `mov.l` quads (`sh2_copy_rect4`). In split-screen, update only the active `HCOUNT` viewport's line-table entries when a camera moves.
+3. **Preserve Slave 4 KiB L1 I-Cache in the PWM ISR**: Keep the 22 kHz PWM ISR entry as a tiny leaf fast-path (`< 256 B`, zero `r8..r14` spills) that handles idle DC midpoint writes (`CYCLE = 1044`, midpoint `522` / `0x020A`) inline and tail-calls an `__attribute__((noinline))` slow mixer only when voices or music are active.
+4. **Prioritize SDRAM Wall/Tile Cache Capacity Over Per-CPU Pre-Shade Caches**: On real SH7604 write-through L1, small duplicate pre-shade caches in SDRAM thrash and fall back to wait-stated Cartridge ROM. Put spare SDRAM into larger biome wall/tile caches and pre-staged backdrops.
+5. **Parallelize SDRAM Work or Disjoint Viewports, Never Shared Uncached ROM Sprites**: Splitting one viewport into horizontal Y-bands of uncached 16-bit ROM RLE + byte VDP writes makes both SH-2s stall on ROM wait states and the shared VDP FIFO. Keep shared-frame RLE serial on one CPU or parallelize SDRAM `mov.l` terrain/wall strips and completely disjoint split-screen viewports.
+6. **Gate `Overwrite16` vs RLE by Real Opacity (`>= 62.5%`) & Coalesce SSF Banks**: `0x00` bytes written to VDP Overwrite Image (`0x24020000`) still consume VDP FIFO slots; restrict `Overwrite16` to dense sprites (`opaque >= h_trim * 10` per 16 px width) and keep sparse silhouettes as RLE. Pin active level tiles in Slot 6, manage Slots 5 + 7 as a 2-way LRU, and schedule draw calls in dependency-preserving bank-coalesced order to eliminate mid-frame `RV = 1` + `CCR` purges.
+7. **Eliminate Parity Aliasing in Live Hardware Telemetry**: When double-buffering alternating viewports, sample telemetry at `div = 1` or odd frame divisors (`div = 5`) and aggregate counters across both buffers so heavy `FB0` or `FB1` frames are never hidden.
